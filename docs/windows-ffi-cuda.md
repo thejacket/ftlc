@@ -101,28 +101,28 @@ The [benchmark](../bench/cuda/bench.cpp) validates every output before reporting
 
 ## Four-way benchmark: MSVC 2022 vs. GCC 14.2 vs. stock FTLC 0.4.25 vs. patched FTLC
 
-Measured on Windows 11 x64 with an **NVIDIA GeForce RTX 4090** (24 GiB GDDR6X, `sm_89`, Windows Driver `621.01`, CUDA Driver API `13050`), comparing four compilers at baseline `x86-64` (SSE2) ISA on the same portable C++23 host + Win64 DLL FFI + CUDA Driver API + PTX 7.8 workload:
-1. **MSVC 2022 19.44.35221** (`cl.exe /nologo /std:c++latest /EHsc /O2 /MT` standalone static CRT, and `/O2 /MD` dynamic CRT)
-2. **MinGW-w64 GCC 14.2.0** (`g++.exe -std=c++23 -O3 -march=x86-64 -static`, and dynamic `-O3 -march=x86-64`)
+Reproducible via `python bench/compare/run_compare.py` (using [bench/compare/compare.cpp](../bench/compare/compare.cpp) and [bench/compare/ffi_bench.cpp](../bench/compare/ffi_bench.cpp)). Measured on Windows 11 x64 with an **NVIDIA GeForce RTX 4090** (24 GiB GDDR6X, `sm_89`, Windows Driver `621.01`, CUDA Driver API `13050`), comparing four compilers at baseline `x86-64` (SSE2) ISA on the same portable C++23 host + Win64 DLL FFI + CUDA Driver API + PTX 7.8 workload:
+1. **MSVC 2022 19.44.35221** (`cl.exe /nologo /std:c++latest /EHsc /O2 /MT` standalone static CRT, plus `/O2 /MD` dynamic CRT)
+2. **MinGW-w64 GCC 14.2.0** (`g++.exe -std=c++23 -O3 -march=x86-64 -static`)
 3. **Stock FTLC 0.4.25** (unmodified commit `9100b97`, `ftlc.exe --cache=off -std=c++23 -O3 -march=x86-64`)
 4. **Patched FTLC 0.4.25** (this `feat/windows-ffi-cuda` branch, `ftlc.exe --cache=off -std=c++23 -O3 -march=x86-64`)
 
-All timings report **`median [IQR]`** (`IQR = Q3 - Q1`) across **`N = 21` interleaved, cyclic-order-rotated runs** after warm-up (`N = 15` for the 6-program suite compile; `20,000,000` DLL calls per run; `>= 400 ms` GPU P0 clock-lock warm-up + `11 CUDA event samples x 20 launches` per run):
+All timings report **`median [IQR]`** (`IQR = Q3 - Q1`) across **`N = 21` interleaved, cyclic-order-rotated runs** after warm-up (`20,000,000` DLL calls per run; `>= 400 ms` GPU P0 clock-lock warm-up + `11 CUDA event samples x 20 launches` per run; identical CPU matmul checksum `3.9422` across all four compilers):
 
 ### Performance, compile time and binary size (`median [IQR]`, `N = 21`)
 
 | Metric | MSVC 19.44 (`/O2 /MT`) | GCC 14.2 (`-O3 -static`) | Stock FTLC `0.4.25` (`-O3`) | Patched FTLC `0.4.25` (`-O3`) |
 |---|---:|---:|---:|---:|
-| Cold compile time (standalone `.exe`) | `1,109.9 ms [53.2]` | `1,432.4 ms [87.9]` | `31.2 ms [2.2]` | `31.1 ms [2.9]` |
-| Cold compile time (dynamic CRT) | `1,176.9 ms [46.3]` (`/MD`) | `1,456.6 ms [85.0]` | — | — |
-| Full 6-program CUDA suite compile (`N = 15`) | — (`#embed` + `import_module`) | — (`#embed` + `import_module`) | `353.7 ms [16.9]` | `349.9 ms [8.3]` |
-| Standalone `.exe` size *(dynamic CRT in parens)* | `164.5 KiB` *(`28.0 KiB` + DLLs)* | `453.4 KiB` *(`266.8 KiB` + DLLs)* | `72.5 KiB` | `72.5 KiB` |
-| Host C++23 CPU `256^3` FP32 matmul | `3.33 ms [0.08]` | `0.82 ms [0.03]` | `1.04 ms [0.02]` | `1.04 ms [0.02]` |
-| Win64 DLL scalar call (direct import) | `0.93 ns [0.03]` | `0.92 ns [0.01]` | `2.21 ns [0.09]` | `2.21 ns [0.04]` |
-| Win64 DLL scalar call (`GetProcAddress`) | `0.92 ns [0.02]` | `0.92 ns [0.01]` | `2.39 ns [0.04]` | `2.40 ns [0.07]` |
-| Win64 DLL struct-by-value (`Float2` 8B / `Dim3` 12B) | `7.82 [0.13]` / `3.49 ns [0.06]` | `2.77 [0.07]` / `2.96 ns [0.03]` | *compile error* | `10.06 [0.16]` / `5.47 ns [0.11]` |
-| RTX 4090 SAXPY (`16,777,216` floats) | `928.93 GB/s [0.88]` (`3.60 us`) | `929.15 GB/s [0.44]` (`3.42 us`) | `928.98 GB/s [0.44]` (`3.55 us`) | `928.93 GB/s [0.86]` (`3.50 us`) |
-| RTX 4090 GEMM (`511x513x257`) | `4,177.25 GFLOP/s [6.00]` (`3.43 us`) | `4,172.49 GFLOP/s [13.01]` (`3.45 us`) | `4,177.25 GFLOP/s [6.62]` (`3.44 us`) | `4,177.05 GFLOP/s [6.62]` (`3.44 us`) |
+| Fresh uncached compile (standalone `.exe`) | `1,121.6 ms [97.8]` | `1,527.2 ms [157.8]` | `35.5 ms [3.6]` | `35.3 ms [6.2]` |
+| Fresh uncached compile (`p10-p90` range) | `1,078.8-1,227.8 ms` | `1,419.4-1,605.5 ms` | `32.5-40.6 ms` | `32.2-40.3 ms` |
+| Fresh uncached compile (dynamic CRT `/MD`) | `1,195.1 ms [71.2]` | — | — | — |
+| Standalone `.exe` size *(dynamic CRT in parens)* | `164.5 KiB` *(`28.5 KiB` + DLLs)* | `454.5 KiB` | `74.0 KiB` | `74.0 KiB` |
+| Host C++23 CPU `256^3` FP32 matmul | `0.90 ms [0.03]` | `0.81 ms [0.02]` | `1.24 ms [0.02]` | `1.24 ms [0.03]` |
+| Win64 DLL scalar call (direct import) | `0.93 ns [0.02]` | `0.93 ns [0.01]` | `2.25 ns [0.06]` | `2.24 ns [0.08]` |
+| Win64 DLL scalar call (`GetProcAddress`) | `0.94 ns [0.02]` | `0.93 ns [0.02]` | `2.41 ns [0.06]` | `2.43 ns [0.06]` |
+| Win64 DLL struct-by-value (`Float2` 8B / `Dim3` 12B) | `7.11 [0.11]` / `3.54 ns [0.08]` | `3.61 [0.10]` / `6.67 ns [0.09]` | *compile error* | `8.10 [0.10]` / `5.87 ns [0.12]` |
+| RTX 4090 SAXPY (`16,777,216` floats) | `929.82 GB/s [0.44]` (`3.53 us`) | `929.59 GB/s [0.44]` (`3.65 us`) | `929.59 GB/s [0.56]` (`3.56 us`) | `929.81 GB/s [0.33]` (`3.54 us`) |
+| RTX 4090 GEMM (`511x513x257`) | `4,177.25 GFLOP/s [6.62]` (`3.46 us`) | `4,171.46 GFLOP/s [7.03]` (`3.48 us`) | `4,177.25 GFLOP/s [6.62]` (`3.48 us`) | `4,171.05 GFLOP/s [11.57]` (`3.50 us`) |
 
 ### Correctness and FFI capability comparison
 
@@ -131,7 +131,7 @@ All timings report **`median [IQR]`** (`IQR = Q3 - Q1`) across **`N = 21` interl
 | Narrow `int8_t` / `uint16_t` DLL return & callback (`0x1234ff80` dirty upper bits) | Pass (`-128` / `65408`) | Pass (`-128` / `65408`) | Fail — wrong code (`305463168` / `305463168`) | Pass (`-128` / `65408`) |
 | Plain Win64 C structs by value (`1/2/4/8`B + `12`B `Dim3` + `16`B `CUuuid`) | Pass | Pass | Fail — compile error (*"must be numbers or pointers"*) | Pass |
 | `__has_attribute(import_module)` / `__has_cpp_attribute` | N/A (`__declspec`) | N/A (`__declspec`) | Fail (evaluates to `0`) | Pass (`1` on Win/macOS/WASI, `0` on Linux) |
-| Assembly `jmp` (`CallRel32Off`) to imported DLL function | Pass | Pass | Fail (skips thunk, `text_pos == -1`) | Pass |
-| Malformed 0-arg `import_module("*")` | N/A | N/A | Crash (`Span::subspan(1)` out-of-bounds) | Pass (clean diagnostic) |
+| Assembly `jmp` (`CallRel32Off`) to imported DLL function | Pass | Pass | Fail (skips thunk, `text_pos == -1`, runtime `0xC0000005`) | Pass |
+| Malformed 0-arg `import_module("*")` | N/A | N/A | Fail (compiles with `mov rax, rdi; call rax`, runtime `0xC0000005`) | Pass (clean diagnostic) |
 | Native `-x c++ name.exe -o name` overwrite guard | N/A | Pass | Fail (overwrites input `.exe`) | Pass (diagnosed cleanly) |
-| Multibyte UTF-8 Windows directory `stat(".../łódź tests/x.c/")` | Pass | Pass | Fail (UTF-8 indexed by UTF-16 length) | Pass |
+| Multibyte UTF-8 Windows path (`łódź tests/x.c` vs `łódź tests/x.c/`) | Pass | Pass | Fail (UTF-8 indexed by UTF-16 length) | Pass |

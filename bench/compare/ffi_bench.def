@@ -1,0 +1,7 @@
+LIBRARY ffi_bench.dll
+EXPORTS
+    ffi_add_u64
+    ffi_ret_i8
+    ffi_ret_u16
+    ffi_add_float2
+    ffi_add_dim3
