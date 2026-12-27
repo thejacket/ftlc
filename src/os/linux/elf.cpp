@@ -287,7 +287,7 @@ void write_executable(const char* path, LinkImage& img, IR::Module& m) {
     for (const Reloc& r : img.relocs) {
         switch (r.kind) {
             case RelocKind::A64Call26: {
-                if (r.func->text_pos < 0 && r.func->undefined) break;
+                if (!target_os_windows && r.func->text_pos < 0 && r.func->undefined) break;
                 if (r.func->text_pos < 0) fatal("internal: call to unemitted function '{}'", r.func->name);
                 i64 off = r.func->text_pos - i64(r.at);
                 if (off >= (i64{1} << 27) || off < -(i64{1} << 27)) fatal("text too large for a64 branches");
@@ -327,6 +327,8 @@ void write_executable(const char* path, LinkImage& img, IR::Module& m) {
                 break;
             }
             case RelocKind::CallRel32Off:
+                if (target_os_windows && r.func->text_pos < 0)
+                    fatal("internal: assembly call to unemitted function '{}'", r.func->name);
                 patch_i32(r.at, r.func->text_pos + r.addend - i64(r.at + 4), "text");
                 break;
             case RelocKind::FuncAbs32:

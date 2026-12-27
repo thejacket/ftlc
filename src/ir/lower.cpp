@@ -469,6 +469,7 @@ class Lowerer {
         if (!undefined_vars.empty() && opts.link) report_undefined_vars(undefined_vars);
         for (auto [g, u] : undefined) {
             Function* irf = LowerShared::node_of(g).irf;
+            if (target_os_windows && !irf->blocks.empty()) continue; // A by-value import now has an ABI adapter.
             irf->undefined = true;
             if (g->runtime && target_host_function(irf->name)) continue;
             if (mod.host_imports.contains(irf)) continue;

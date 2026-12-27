@@ -1,0 +1,12 @@
+/build/
+/dist/
+/ftlc-plugins*
+/plugins/ftlc_plugins.inc
+*.exe
+*.dll
+*.obj
+*.o
+*.a
+*.pdb
+*.ftlprof
+__pycache__/

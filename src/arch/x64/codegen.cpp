@@ -7805,7 +7805,7 @@ void generate(Function* f, const Module& m, const CodegenOptions& opts, FuncCode
         for (u8 b : {0x48, 0x81, 0xFF, 0, 0, 1, 0, 0x73, 0x07,
                      0x31, 0xC0, 0x66, 0x0F, 0xEF, 0xC0, 0xC3})
             out.a.byte(b);
-        host_call(out.a, args, Ty::I64, false);
+        host_call(out.a, args, Ty::I64);
         return;
     }
 #endif

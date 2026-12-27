@@ -1251,6 +1251,12 @@ Options parse_args(int argc, char** argv) {
         if (by_ext && (base.ends_with(".so") || base.contains(".so.") || base.ends_with(".dylib")))
             Ftl::fatal("'%s': FTLC does not support shared libraries", o.inputs[k]);
     }
+#if defined(__ftl_windows__)
+    if (o.output_set && !o.compile_only && !o.assembly && !o.preprocess && !o.syntax_only
+        && o.output.find('.', o.output.rfind('/') + 1) == String::npos && !o.output.starts_with("/dev/")
+        && o.output != "NUL")
+        o.output += ".exe";
+#endif
     for (const String* out : {&o.output, &o.dep_file, &o.facts})
         if (struct stat os{}; (out != &o.output || o.output_set) && *out != "-" && !out->empty()
                               && stat(out->c_str(), &os) == 0 && !S_ISCHR(os.st_mode))
@@ -3578,12 +3584,6 @@ int main_on_large_stack(int argc, char** argv) {
     }
     WpArgs wp = expand_wp_options(argc, argv);
     Options opt = parse_args(wp.argc, wp.argv);
-#if defined(__ftl_windows__)
-    if (opt.output_set && !opt.compile_only && !opt.assembly && !opt.preprocess && !opt.syntax_only
-        && opt.output.find('.', opt.output.rfind('/') + 1) == String::npos && !opt.output.starts_with("/dev/")
-        && opt.output != "NUL")
-        opt.output += ".exe";
-#endif
     catch_crashes(opt.inputs);
     if (wp.source_dep_target && opt.deps && opt.input)
         opt.dep_target = make_quote(source_stem(opt.input) + ".o");

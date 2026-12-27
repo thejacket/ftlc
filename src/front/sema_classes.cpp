@@ -664,7 +664,12 @@ u16 Parser::declaration_attrs(Func* f, usize from, usize to) {
         for (const LexResult::HostAttr& h : lx_.host_attrs) {
             if (h.at < from || h.at > a.at) continue;
             Array<u32, 3>& names = prog_.host_names[f];
-            for (int k = 0; k < 3; ++k) names[k] = h.names[k] ? h.names[k] : names[k];
+            for (usize k = 0; k < names.size(); ++k) {
+                if (!h.names[k]) continue;
+                if (names[k] && names[k] != h.names[k])
+                    fatal(f->loc, "conflicting '{}' attributes for '{}'", host_name_attrs[k], interner().name(f->name));
+                names[k] = h.names[k];
+            }
             if (names[2] && std::ranges::find(prog_.roots, f) == prog_.roots.end()) {
                 prog_.roots.push_back(f), use(f);
                 if (target_os_windows)
@@ -3335,7 +3340,7 @@ Type* Parser::class_body(Type* st, u32 name) {
                     }
                 }
                 u32 unit = ft->size * 8;
-                if (!fname && cxx()) sd->unnamed_bits.push_back({u32(sd->fields.size()), w});
+                if (!fname && (cxx() || target_os_windows)) sd->unnamed_bits.push_back({u32(sd->fields.size()), w});
                 if (!in_bits) bit_pos = u64{off} * 8;
                 in_bits = true;
                 if (sd->is_union) bit_pos = 0;

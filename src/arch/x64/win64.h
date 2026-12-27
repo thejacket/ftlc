@@ -4,7 +4,7 @@
 static bool is_fp(Ty t) { return t == Ty::F64 || t == Ty::F32; }
 
 template <class Args>
-usize host_call(Asm& a, const Args& args, Ty ret, bool is_bool, bool import = false) {
+usize host_call(Asm& a, const Args& args, Ty ret, Op ext = Op::Copy, bool import = false) {
     i32 n = i32(std::size(args)), room = (max(n, 4) * 8 + 15) & ~15, stack = 16;
     a.push(RBP);
     a.mov_rr(RBP, RSP, true);
@@ -29,7 +29,10 @@ usize host_call(Asm& a, const Args& args, Ty ret, bool is_bool, bool import = fa
     a.byte(0xFF), a.byte(import ? 0x15 : 0xD0);
     usize at = import ? a.pos() : 0;
     if (import) a.u32le(0);
-    if (is_bool || ret == Ty::I8 || ret == Ty::I16) a.byte(0x0F), a.byte(ret == Ty::I16 ? 0xB7 : 0xB6), a.byte(0xC0);
+    if (ext == Op::SExt8) a.movsx8(RAX, RAX);
+    else if (ext == Op::SExt16) a.movsx16(RAX, RAX);
+    else if (ext == Op::ZExt8) a.movzx8(RAX, RAX);
+    else if (ext == Op::ZExt16) a.movzx16(RAX, RAX);
     else if (ret == Ty::I32) a.byte(0x89), a.byte(0xC0);
     a.byte(0xC9), a.byte(0xC3);
     return at;
@@ -149,8 +152,10 @@ void append_host_thunks(Image& img, IR::Module& m) {
     };
     usize n = img.link.relocs.size();
     for (usize k = 0; k < n; ++k) {
+        RelocKind kind = img.link.relocs[k].kind;
+        if (kind != RelocKind::CallRel32 && kind != RelocKind::CallRel32Off) continue;
         Function* f = img.link.relocs[k].func;
-        if (img.link.relocs[k].kind != RelocKind::CallRel32 || !f->undefined || f->text_pos >= 0) continue;
+        if (!f->undefined || f->text_pos >= 0) continue;
         String dll, name;
         if (auto it = m.host_imports.find(f); it != m.host_imports.end())
             dll = it->second.first, name = it->second.second;
@@ -161,20 +166,22 @@ void append_host_thunks(Image& img, IR::Module& m) {
         while (img.a.pos() % 16) img.a.byte(0xCC);
         f->text_pos = i64(img.a.pos());
         Span<const Ty> args(f->params.data(), f->params.size());
+        Op ext = f->ret_bool ? Op::ZExt8 : Op::Copy;
+        if (auto it = m.host_return_ext.find(f); it != m.host_return_ext.end()) ext = it->second;
         if (dll == "*") {
-            host_call(img.a, args.subspan(1), f->ret_ty, f->ret_bool);
+            host_call(img.a, args.subspan(1), f->ret_ty, ext);
             continue;
         }
         if (dll == "env") dll = String(target_host_prefixes[0].module);
-        ImportLibrary& lib = img.link.imports[add(dll)];
-        usize at = host_call(img.a, args, f->ret_ty, f->ret_bool, true), slot = lib.names.size();
-        lib.names.push_back(name);
-        img.link.relocs.push_back(
-            {static_cast<u32>(at), RelocKind::Rel32, false, -2 - i32(add(dll)), i64(8 * slot)
-            }
-        );
+        usize index = add(dll);
+        ImportLibrary& lib = img.link.imports[index];
+        usize at = host_call(img.a, args, f->ret_ty, ext, true);
+        usize slot = std::ranges::find(lib.names, name) - lib.names.begin();
+        if (slot == lib.names.size()) lib.names.push_back(name);
+        img.link.relocs.push_back({static_cast<u32>(at), RelocKind::Rel32, false, -2 - i32(index), i64(8 * slot)});
     }
     for (ImportLibrary& lib : img.link.imports) {
+        if (lib.names.size() >= UINT32_MAX / 8) fatal("too many imports from '{}'", lib.dll);
         IR::Global g;
         g.name = "__ftl_imports", g.size = u32(8 * (lib.names.size() + 1)), g.align = 8, g.zero = false;
         g.data.assign(g.size, 0);

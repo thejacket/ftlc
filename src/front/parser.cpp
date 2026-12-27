@@ -379,12 +379,20 @@ static u64 nonnull_bits(const Vec<Token>& t, usize i, StringView n) {
         if (t[j].kind == Tok::IntLit && t[j].ival >= 1 && t[j].ival <= 63) bits |= u64{1} << (t[j].ival - 1);
     return bits;
 }
-static constexpr StringView host_name_attrs[] = {"import_module", "import_name", "export_name"};
 static void host_name_attr(const LexResult& lx, usize i, StringView a, u32* host) {
     const Vec<Token>& t = lx.tokens;
-    if (i + 2 < t.size() && t[i + 1].kind == Tok::LParen && t[i + 2].kind == Tok::StrLit)
-        for (int k = 0; k < 3; ++k)
-            if (a == host_name_attrs[k]) host[k] = interner().intern(lx.strings[t[i + 2].str]) + 1;
+    for (usize k = 0; k < std::size(host_name_attrs); ++k) {
+        if (a != host_name_attrs[k]) continue;
+        if (i + 3 >= t.size() || t[i + 1].kind != Tok::LParen || t[i + 2].kind != Tok::StrLit
+            || (t[i + 2].suffix & SufWide) || t[i + 3].kind != Tok::RParen)
+            fatal(t[i].loc(), "'{}' expects one string literal", a);
+        const String& s = lx.strings[t[i + 2].str];
+        if (target_os_windows && (s.empty() || s.find('\0') != String::npos))
+            fatal(t[i].loc(), "'{}' requires a nonempty name without embedded NUL", a);
+        u32 value = interner().intern(s) + 1;
+        if (host[k] && host[k] != value) fatal(t[i].loc(), "conflicting '{}' attributes", a);
+        host[k] = value;
+    }
 }
 static u16 fn_attr_bit(StringView n) {
     n = attr_plain_name(n);
@@ -1268,8 +1276,8 @@ static void strip_attributes(LexResult& lx, usize from, bool cxx) {
                         if (is_noreturn_attr(a)) fattrs |= FnAttr::NoReturn;
                         if constexpr (target_has_host_names) {
                             usize ns = t[k - 1].kind == Tok::ColonColon ? k - 2 : t[i + 4].kind == Tok::Colon ? i + 3 : 0;
-                            StringView n = ns && t[ns].kind == Tok::Ident ? interner().name(t[ns].sym) : "";
-                            if ((n == "clang" || n == "gnu" || n == "__gnu__") && !(w > from && t[w - 1].kind == Tok::RParen))
+                            StringView n = ns && t[ns].kind == Tok::Ident ? attr_plain_name(interner().name(t[ns].sym)) : "";
+                            if ((n == "clang" || n == "gnu") && !(w > from && t[w - 1].kind == Tok::RParen))
                                 host_name_attr(lx, k, a, host);
                         }
                     }

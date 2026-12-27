@@ -2021,6 +2021,8 @@ struct Preprocessor {
         return r;
     }
     static bool known_gnu_attribute(StringView a) {
+        if constexpr (target_has_host_names)
+            if (std::ranges::contains(host_name_attrs, a)) return true;
         static const char* const gnu[] = {"packed", "aligned", "always_inline", "noinline", "unused", "used", "cold",
             "hot", "pure", "const", "noreturn", "nonnull", "warn_unused_result", "deprecated", "visibility", "format",
             "malloc", "may_alias", "section", "weak", "constructor", "destructor", "cleanup", "fallthrough", "flatten",

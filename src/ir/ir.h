@@ -791,6 +791,7 @@ struct Module {
     bool reactor = false;
     u64 max_memory = 0;
     UnorderedMap<const Function*, Pair<String, String>> host_imports;
+    UnorderedMap<const Function*, Op> host_return_ext;
     Vec<Pair<Function*, String>> host_exports;
     i64 fn_ids = 0;
     Vec<i32> const_pool;

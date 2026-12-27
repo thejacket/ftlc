@@ -112,7 +112,7 @@ static long __ftl_win_path(long d, long path, __ftl_u16* w) {
   int n = __ftl_win_wide(p, w + at, (int)(__FTL_WPATH - at));
   if (n <= 0) return __k32_GetLastError() == 122 ? -36 : __ftl_win_fail();
   int verbatim = w[0] == '\\' && w[1] == '\\' && w[2] == '?', dots = 0;
-  unsigned len = at + (unsigned)n - 1, slash = n > 2 && (p[n - 2] == '/' || (n > 3 && p[n - 2] == '.' && p[n - 3] == '/'));
+  unsigned len = at + (unsigned)n - 1, slash = n > 2 && (w[len - 1] == '/' || (n > 3 && w[len - 1] == '.' && w[len - 2] == '/'));
   for (unsigned i = 0; i < len; i++) {
     if (w[i] == '/') w[i] = '\\';
     dots |= w[i] == '.' && (!i || w[i - 1] == '\\');

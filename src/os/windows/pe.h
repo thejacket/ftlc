@@ -25,13 +25,17 @@ void write_pe(
         u32 at = here();
         return tables += s, tables += '\0', at;
     };
-    u64 iat_lo = ~u64{0}, iat_hi = 0;
+    Vec<Pair<u64, u64>> iats;
     for (usize k = 0; k < img.imports.size(); ++k) {
         const ImportLibrary& lib = img.imports[k];
+        if (usize(lib.table) >= glob_addr.size() || usize(lib.table) >= m.globals.size())
+            fatal("internal: missing import address table for '{}'", lib.dll);
+        u64 at = glob_addr[lib.table], bytes = (lib.names.size() + 1) * 8;
+        if (at < base || at % 8 || bytes != m.globals[lib.table].size || at - base > UINT32_MAX - bytes)
+            fatal("internal: invalid import address table for '{}'", lib.dll);
+        iats.push_back({at, at + bytes});
         put32(tables, 20 * k + 12, text(lib.dll));
-        put32(
-            tables, 20 * k + 16, u32(glob_addr[lib.table] - base)
-        );
+        put32(tables, 20 * k + 16, u32(at - base));
         Vec<u64> names;
         for (const String& n : lib.names) {
             tables.append(tables.size() % 2, '\0');
@@ -42,12 +46,20 @@ void write_pe(
         tables.append((8 - tables.size() % 8) % 8, '\0');
         put32(tables, 20 * k, here());
         tables.append(reinterpret_cast<const char*>(names.data()), names.size() * 8);
-        u64 at = glob_addr[lib.table];
-        iat_lo = min(iat_lo, at), iat_hi = max(iat_hi, at + names.size() * 8);
-        for (const PeSection& s : sections)
-            if (at >= s.addr && at < s.addr + s.bytes.size())
-                std::memcpy(const_cast<char*>(s.bytes.data()) + (at - s.addr), names.data(), names.size() * 8);
+        char* dest = nullptr;
+        for (const PeSection& s : sections) {
+            if (!(s.flags & 0x80000000) || at < s.addr) continue;
+            u64 off = at - s.addr;
+            if (off > s.bytes.size() || bytes > s.bytes.size() - off) continue;
+            if (dest) fatal("internal: overlapping PE sections at import address table");
+            dest = const_cast<char*>(s.bytes.data()) + off;
+        }
+        if (!dest) fatal("internal: import address table for '{}' outside writable data", lib.dll);
+        std::memcpy(dest, names.data(), bytes);
     }
+    sort(iats);
+    for (usize k = 1; k < iats.size(); ++k)
+        if (iats[k - 1].second != iats[k].first) fatal("internal: noncontiguous import address tables");
     u32 exports = 0, exports_size = 0;
     if (!img.exports.empty()) {
         Vec<Pair<String, u32>> sorted = img.exports;
@@ -123,9 +135,9 @@ void write_pe(
         u32{16});
     put(exports, exports_size, img.imports.empty() ? 0u : tables_rva, img.imports.empty() ? 0u : imports_size);
     head.resize(pe_at + 24 + 240, '\0');
-    if (iat_hi)
-        put32(head, pe_at + 24 + 112 + 8 * 12, u32(iat_lo - base)),
-            put32(head, pe_at + 24 + 116 + 8 * 12, u32(iat_hi - iat_lo));
+    if (!iats.empty())
+        put32(head, pe_at + 24 + 112 + 8 * 12, u32(iats.front().first - base)),
+            put32(head, pe_at + 24 + 116 + 8 * 12, u32(iats.back().second - iats.front().first));
     for (usize k = 0; k < sections.size(); ++k) {
         const PeSection& s = sections[k];
         head += s.name;
