@@ -1,0 +1,49 @@
+// MIT License, see LICENSE
+.version 7.8
+.target sm_89
+.address_size 64
+
+// A power-of-two block of at most 256 threads writes one partial sum.
+.visible .entry reduce_sum(.param .u64 input, .param .u64 output, .param .u32 count) {
+    .shared .align 4 .b8 scratch[1024];
+    .reg .pred %p;
+    .reg .b32 %r<10>;
+    .reg .b64 %rd<6>;
+    .reg .f32 %f<3>;
+
+    ld.param.u32 %r0, [count];
+    mov.u32 %r1, %ctaid.x;
+    mov.u32 %r2, %ntid.x;
+    mov.u32 %r3, %tid.x;
+    mad.lo.u32 %r4, %r1, %r2, %r3;
+    ld.param.u64 %rd0, [input];
+    ld.param.u64 %rd1, [output];
+    mul.wide.u32 %rd2, %r4, 4;
+    add.u64 %rd3, %rd0, %rd2;
+    mov.f32 %f0, 0f00000000;
+    setp.lt.u32 %p, %r4, %r0;
+    @%p ld.global.f32 %f0, [%rd3];
+    mov.u32 %r5, scratch;
+    mad.lo.u32 %r6, %r3, 4, %r5;
+    st.shared.f32 [%r6], %f0;
+    shr.u32 %r7, %r2, 1;
+step:
+    bar.sync 0;
+    setp.ge.u32 %p, %r3, %r7;
+    @%p bra next;
+    mad.lo.u32 %r8, %r7, 4, %r6;
+    ld.shared.f32 %f1, [%r8];
+    add.f32 %f0, %f0, %f1;
+    st.shared.f32 [%r6], %f0;
+next:
+    shr.u32 %r7, %r7, 1;
+    setp.ne.u32 %p, %r7, 0;
+    @%p bra step;
+    setp.ne.u32 %p, %r3, 0;
+    @%p bra done;
+    mul.wide.u32 %rd4, %r1, 4;
+    add.u64 %rd5, %rd1, %rd4;
+    st.global.f32 [%rd5], %f0;
+done:
+    ret;
+}

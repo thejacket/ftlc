@@ -7,3 +7,5 @@ Experimental.
 - `long double` is the 80-bit type of x86-64 Linux, in 16 bytes (Microsoft's is 8 bytes).
 - `__unix__` is defined and `_WIN32` is not.
 - No `-S`, `ftlc run` or `--diff-opt`.
+
+See [Windows FFI and CUDA](../windows-ffi-cuda.md) for this fork's DLL imports, callbacks, PTX examples and tests.

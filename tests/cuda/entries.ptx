@@ -1,0 +1,8 @@
+// MIT License, see LICENSE
+.version 7.8
+.target sm_89
+.address_size 64
+// .entry fake(.param .unsupported example)
+.visible .entry one() { ret; }
+/* .entry another_fake() {} */
+.entry two(.param .f64 a, .param .s32 b, .param .u64 c) { ret; }

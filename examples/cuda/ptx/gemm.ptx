@@ -1,0 +1,60 @@
+// MIT License, see LICENSE
+.version 7.8
+.target sm_89
+.address_size 64
+
+// One thread per row-major output element. No assumptions about tile divisibility.
+.visible .entry gemm(
+    .param .u64 a, .param .u64 b, .param .u64 c,
+    .param .u32 rows, .param .u32 cols, .param .u32 depth
+) {
+    .reg .pred %p;
+    .reg .b32 %r<16>;
+    .reg .b64 %rd<10>;
+    .reg .f32 %f<3>;
+
+    ld.param.u32 %r0, [rows];
+    ld.param.u32 %r1, [cols];
+    ld.param.u32 %r2, [depth];
+    mov.u32 %r3, %ctaid.x;
+    mov.u32 %r4, %ntid.x;
+    mov.u32 %r5, %tid.x;
+    mad.lo.u32 %r6, %r3, %r4, %r5;
+    setp.ge.u32 %p, %r6, %r1;
+    @%p bra done;
+    mov.u32 %r7, %ctaid.y;
+    mov.u32 %r8, %ntid.y;
+    mov.u32 %r9, %tid.y;
+    mad.lo.u32 %r10, %r7, %r8, %r9;
+    setp.ge.u32 %p, %r10, %r0;
+    @%p bra done;
+
+    ld.param.u64 %rd0, [a];
+    ld.param.u64 %rd1, [b];
+    ld.param.u64 %rd2, [c];
+    mul.lo.u32 %r11, %r10, %r2;
+    mul.wide.u32 %rd3, %r11, 4;
+    add.u64 %rd4, %rd0, %rd3;
+    mul.wide.u32 %rd5, %r6, 4;
+    add.u64 %rd6, %rd1, %rd5;
+    mul.wide.u32 %rd7, %r1, 4;
+    mov.f32 %f0, 0f00000000;
+    mov.u32 %r12, 0;
+dot:
+    setp.ge.u32 %p, %r12, %r2;
+    @%p bra store;
+    ld.global.f32 %f1, [%rd4];
+    ld.global.f32 %f2, [%rd6];
+    fma.rn.f32 %f0, %f1, %f2, %f0;
+    add.u64 %rd4, %rd4, 4;
+    add.u64 %rd6, %rd6, %rd7;
+    add.u32 %r12, %r12, 1;
+    bra dot;
+store:
+    mad.lo.u32 %r13, %r10, %r1, %r6;
+    mul.wide.u32 %rd8, %r13, 4;
+    add.u64 %rd9, %rd2, %rd8;
+    st.global.f32 [%rd9], %f0;
+done:
+    ret;
+}
